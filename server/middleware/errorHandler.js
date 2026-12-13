@@ -46,7 +46,7 @@ const errorHandler = (err, req, res, next) => {
     message = `Invalid ${err.path}: ${err.value}`;
     errors = [{ field: err.path, message }];
   } else if (err.code === 11000) {
-    statusCode = 409;
+    statusCode = 400;
     const duplicateField = Object.keys(err.keyPattern || err.keyValue || {})[0] || 'field';
     message = `A record with this ${duplicateField} already exists`;
     errors = [{ field: duplicateField, message }];
