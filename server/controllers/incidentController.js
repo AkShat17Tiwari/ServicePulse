@@ -100,7 +100,7 @@ const updateIncident = asyncHandler(async (req, res) => {
     const remainingOpenCount = await Incident.countDocuments({
       serviceId: incident.serviceId,
       _id: { $ne: incident._id },
-      status: { $ne: 'Resolved' },
+      status: { $in: ['Open', 'Investigating'] },
     });
 
     if (remainingOpenCount === 0) {
