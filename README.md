@@ -1,72 +1,161 @@
-# ServicePulse
+# ServicePulse — Cloud Service & Incident Tracker
 
-**ServicePulse** is a full-stack MERN (MongoDB, Express, React, Node.js) cloud service health and incident command dashboard. Engineering and SRE teams can register microservices, monitor real-time operational state across a live KPI summary bar and service grid, report severity-ranked incidents (`P1`–`P3`) with automatic service status escalation, and triage or resolve incidents with automatic service recovery.
+## 1. Project Name and Description
 
----
+**ServicePulse** is a full-stack MERN (MongoDB, Express, React, Node.js) **Cloud Service & Incident Tracker** built for engineering, SRE, and DevOps teams to maintain a single operational source of truth during service degradations and outages.
 
-## Features
-
-- **Live Operational Overview**: Top-level system health indicator (`All Systems Operational`, `Partial Degradation`, `Active Outage`) and 5 live KPI cards (**Total Services**, **Operational**, **Open Incidents**, **Active P1 Alerts**, and **Avg Resolution** in minutes).
-- **Service Health Grid**: Register cloud services with endpoint URL, owning team, and initial status (`Operational`, `Degraded`, `Down`); update service status inline; view active incident counts per service; and cascade-delete services along with their linked incidents.
-- **Automated P1 Escalation & Safe Recovery**:
-  - Creating a **`P1`** incident automatically escalates the linked service's status to **`Down`**.
-  - Resolving an incident stamps `resolvedAt`, records a `resolutionNote`, and automatically restores the linked service to **`Operational`** only when no other `Open` or `Investigating` incidents remain on that service.
-- **Incident Log & Filtering**: Filter incidents by status (`Open`, `Investigating`, `Resolved`) and severity (`P1`, `P2`, `P3`), and update status/resolution notes inline with live mean-time-to-resolve (MTTR) calculation.
-- **Validation & Error Handling**: Schema-level Mongoose validation paired with `express-validator` route middleware and a centralized JSON error formatter (`{ success: false, message, errors }`) surfaced cleanly in modals and dashboard banners.
-- **Automated Integration Testing**: Zero-dependency test suite using Node's built-in `node:test` runner with automatic `mongodb-memory-server` fallback when no local MongoDB instance is reachable.
+In fast-moving microservice environments, incident status often gets fragmented across chat threads, ad-hoc spreadsheets, and separate monitoring tools—leaving responders unsure which endpoints are healthy, which incidents are actively impacting availability, and whether an outage has safely recovered. **ServicePulse** solves this by coupling a real-time service registry directly to an incident triage lifecycle: critical **`P1`** incidents automatically escalate the linked service to **`Down`**, mean time to resolve (MTTR) and health KPIs update live on every mutation, and resolving an incident only restores a service to **`Operational`** once all active `Open` or `Investigating` incidents on that service are cleared.
 
 ---
 
-## Technologies Used
+## 2. Features and Functionality
 
-| Layer | Technologies |
+- **Service Registry CRUD**: Register cloud services with `name` (unique, 2–80 chars), endpoint `url` (`http`/`https`), `owner` team (2–80 chars), and operational `status` (`Operational`, `Degraded`, `Down`). Update service status inline or cascade-delete a service along with all linked incidents to prevent orphaned records.
+- **Automated `P1` Escalation**: Reporting a `P1` incident (`POST /api/incidents`) automatically transitions the linked service's status to `Down` and reflects the active outage across the navbar posture indicator, KPI cards, and service grid without requiring a page reload.
+- **Safe Service Recovery Check**: Resolving an incident (`PATCH /api/incidents/:id` with `status: "Resolved"`) stamps `resolvedAt`, records a `resolutionNote`, and queries `Incident.countDocuments` for any remaining `Open` or `Investigating` incidents on that `serviceId`—restoring the service to `Operational` only when `remainingOpenCount === 0`.
+- **Status & Severity Filtering**: Filter the Incident Log by status (`Open`, `Investigating`, `Resolved`) and severity (`P1`, `P2`, `P3`) via indexed backend queries (`GET /api/incidents?status=...&severity=...`), alongside client-side service search and operational status filters.
+- **Live Operational KPIs**: Real-time summary aggregation (`GET /api/incidents/stats`) computing **Fleet Availability** (`operationalServices / totalServices`), **Total Services**, **Open Incidents** (`Open` + `Investigating`), **Active P1 Alerts**, and **Avg Resolution** time (MTTR in minutes via MongoDB `$subtract` / `$avg` aggregation).
+- **Centralized Validation & Error Handling**: Schema validation in Mongoose paired with `express-validator` route middleware (`server/middleware/validateRequest.js`) and a centralized error handler (`server/middleware/errorHandler.js`) returning uniform `{ success: false, message, errors }` JSON responses for validation errors, invalid `ObjectId` `CastError`s, and MongoDB `11000` duplicate-key violations—surfaced cleanly in modal error panels and dismissible dashboard banners.
+- **Dual Dark/Light Glassmorphism UI & GSAP Navigation**: Adaptive Midnight-Navy Dark Mode and Porcelain Light Mode with animated ambient background orbs, `tabular-nums` telemetry typography, and elastic GSAP `clip-path` `slidePill` navigation transitions.
+
+---
+
+## 3. Technologies Used
+
+| Layer | Technologies & Libraries |
 | --- | --- |
-| **Frontend** | React 19, Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), GSAP, Axios, Lucide React |
-| **Backend** | Node.js, Express 4, `express-validator` 7, CORS, `dotenv` |
-| **Database** | MongoDB, Mongoose 8 (with compound indexes on `Incident`) |
-| **Testing** | `node:test`, `node:assert/strict`, `mongodb-memory-server` |
+| **Frontend** | React (`^19.0.0`), Vite (`^6.2.0`), Tailwind CSS v4 (`@tailwindcss/vite` `^4.0.9`), GSAP (`^3.15.1`), Axios (`^1.8.1`), Lucide React (`^0.475.0`) |
+| **Backend** | Node.js, Express (`^4.21.2`), `express-validator` (`^7.2.1`), `cors` (`^2.8.5`), `dotenv` (`^16.4.7`), `nodemon` (`^3.1.9`) |
+| **Database** | MongoDB, Mongoose (`^8.10.0`) with compound indexes on `Incident` |
+| **Testing** | Node.js built-in test runner (`node:test`, `node:assert/strict`), `mongodb-memory-server` (`^11.2.0`) fallback, REST client script ([`server/requests.http`](server/requests.http)) |
+| **AI Assistant** | **Code0 / CodeZero VS Code Extension (`frigga.code0`)** |
 
 ---
 
-## Application Architecture
+## 4. Application Architecture
 
-```mermaid
-flowchart LR
-    User["Engineer / SRE Browser"] -->|"http://localhost:5173"| Client["React + Vite SPA\n(Tailwind CSS + Axios)"]
-    Client -->|"REST JSON over CORS\n/api/services & /api/incidents"| Router["Express API Server\n(express-validator + errorHandler)"]
-    Router -->|"Mongoose ODM\n(Service & Incident Models)"| DB[("MongoDB\nCompound Indexes")]
+### System Architecture Diagram
+
+```text
++-----------------------------------------------------------------------------+
+|                        React + Vite SPA (client/)                           |
+|  - Sidebar (Overview / Services / Incidents) + Navbar (Search, Theme, CTAs) |
+|  - StatsBar (Live KPIs) + ServiceCard Grid + IncidentTable + Modals         |
+|  - Axios Client (client/src/api/axios.js) -> VITE_API_BASE_URL /api         |
++--------------------------------------+--------------------------------------+
+                                       |
+                              HTTP / JSON + CORS
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|                      Express REST API (server/server.js)                    |
+|  - Routes: /api/health, /api/services, /api/incidents, /api/incidents/stats |
+|  - Validation Middleware: express-validator + validateRequest.js            |
+|  - Controllers: serviceController.js, incidentController.js (asyncHandler)  |
+|  - Error Middleware: notFoundHandler + errorHandler.js (AppError/11000/Cast)|
++--------------------------------------+--------------------------------------+
+                                       |
+                         Mongoose ODM (server/config/db.js)
+                                       |
+                                       v
++-----------------------------------------------------------------------------+
+|                              MongoDB Database                               |
+|  - services collection: unique name index, status enum, timestamps          |
+|  - incidents collection: compound indexes (status, severity, createdAt),    |
+|    (status, severity), and (serviceId, status)                              |
++-----------------------------------------------------------------------------+
 ```
 
-- **Client (`client/`)**: Single-page React dashboard consuming `/api/services`, `/api/incidents`, and `/api/incidents/stats` via a configured Axios instance (`client/src/api/axios.js`), keeping KPI cards, service cards, and the incident table synchronized on every mutation without full-page reloads.
-- **Server (`server/`)**: Modular Express application (`server.js`) with route-level validation (`routes/` + `middleware/validateRequest.js`), business-logic controllers (`controllers/`), centralized error translation (`middleware/errorHandler.js`), and Mongoose schemas (`models/Service.js`, `models/Incident.js`).
+### Verified Repository Folder Tree
+
+```text
+ServicePulse/
+├── .gitignore
+├── README.md
+├── docs/
+│   ├── dashboard-light.png
+│   ├── dashboard.png
+│   └── incident-modal.png
+├── client/
+│   ├── .env.example
+│   ├── index.html
+│   ├── package-lock.json
+│   ├── package.json
+│   ├── vite.config.js
+│   └── src/
+│       ├── App.jsx
+│       ├── index.css
+│       ├── main.jsx
+│       ├── api/
+│       │   └── axios.js
+│       ├── components/
+│       │   ├── AddServiceModal.jsx
+│       │   ├── IncidentTable.jsx
+│       │   ├── Navbar.jsx
+│       │   ├── ReportIncidentModal.jsx
+│       │   ├── ServiceCard.jsx
+│       │   ├── Sidebar.jsx
+│       │   └── StatsBar.jsx
+│       └── utils/
+│           └── slidePill.js
+└── server/
+    ├── .env.example
+    ├── package-lock.json
+    ├── package.json
+    ├── requests.http
+    ├── server.js
+    ├── config/
+    │   └── db.js
+    ├── controllers/
+    │   ├── incidentController.js
+    │   └── serviceController.js
+    ├── middleware/
+    │   ├── errorHandler.js
+    │   └── validateRequest.js
+    ├── models/
+    │   ├── Incident.js
+    │   └── Service.js
+    ├── routes/
+    │   ├── incidentRoutes.js
+    │   └── serviceRoutes.js
+    └── tests/
+        └── api.test.js
+```
 
 ---
 
-## Setup & Installation
+## 5. Setup and Installation Instructions
 
 ### Prerequisites
 
-- **Node.js** `>= 20` (required for built-in `node --test` and `fetch`)
+- **Node.js** `>= 20` (required for `node --test` and native `fetch`)
 - **npm** `>= 9`
-- **MongoDB** (local `mongod` on `127.0.0.1:27017` or a MongoDB Atlas connection string)
+- **MongoDB** running locally (`mongodb://127.0.0.1:27017/servicepulse`) or a MongoDB Atlas URI
 
-### 1. Install Dependencies
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/AkShat17Tiwari/ServicePulse.git
+cd ServicePulse
+```
+
+### 2. Install Backend & Frontend Dependencies
 
 ```bash
 npm --prefix server install
 npm --prefix client install
 ```
 
-### 2. Configure Environment Variables
+### 3. Configure Environment Variables
 
-Copy the example files in `server/` and `client/`:
+Create `server/.env` and `client/.env` from their `.env.example` templates (both `.env` files are ignored by [`.gitignore`](.gitignore)):
 
 ```bash
 cp server/.env.example server/.env
 cp client/.env.example client/.env
 ```
 
-Default `server/.env`:
+Contents of [`server/.env.example`](server/.env.example):
 
 ```env
 PORT=5000
@@ -75,43 +164,49 @@ CLIENT_ORIGIN=http://localhost:5173
 NODE_ENV=development
 ```
 
-Default `client/.env`:
+Contents of [`client/.env.example`](client/.env.example):
 
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api
 ```
 
-> **macOS Port 5000 Note**: On macOS, Control Center (AirPlay Receiver) often binds port `5000`. If starting the server fails with `EADDRINUSE` on `:5000`, set `PORT=5001` in `server/.env` and `VITE_API_BASE_URL=http://localhost:5001/api` in `client/.env` (or disable AirPlay Receiver in macOS System Settings).
+> **macOS Port 5000 Note:** macOS Control Center (AirPlay Receiver) listens on port `5000` by default. If `server` exits with `EADDRINUSE` on `:5000`, set `PORT=5001` in `server/.env` and `VITE_API_BASE_URL=http://localhost:5001/api` in `client/.env` (or disable AirPlay Receiver in macOS System Settings).
 
 ---
 
-## Run Instructions
+## 6. Instructions to Run the Application
 
-### Start the Backend API
+### 1. Boot the Express Backend Server
 
 ```bash
-# Development mode (with nodemon)
+# Development mode (auto-reload via nodemon)
 npm --prefix server run dev
 
-# Or production/standard start
+# Or standard production start
 npm --prefix server start
 ```
 
-Verify health check:
+Verify the API health endpoint (adjust port if changed from `5000`):
 
 ```bash
 curl http://localhost:5000/api/health
 ```
 
-### Start the Frontend Dashboard
+### 2. Boot the React Vite Frontend
+
+In a second terminal:
 
 ```bash
 npm --prefix client run dev
 ```
 
-Open `http://localhost:5173` in your browser.
+Open `http://localhost:5173` in your browser. To build the production frontend bundle (`client/dist/`):
 
-### Run Automated API Integration Tests
+```bash
+npm --prefix client run build
+```
+
+### 3. Run the Automated API Integration Tests
 
 ```bash
 node --test server/tests/api.test.js
@@ -119,60 +214,76 @@ node --test server/tests/api.test.js
 npm --prefix server test
 ```
 
-The test suite connects to `MONGO_URI_TEST` (defaulting to `mongodb://127.0.0.1:27017/servicepulse-test`) and falls back automatically to an in-memory `MongoMemoryReplSet` if no local MongoDB server is running.
+The suite connects to `MONGO_URI_TEST` (defaulting to `mongodb://127.0.0.1:27017/servicepulse-test`) and automatically falls back to an in-memory `MongoMemoryReplSet` via `mongodb-memory-server` when no local MongoDB instance is reachable.
 
-### Core API Endpoints
+### API Endpoint Summary
 
-| Method | Endpoint | Description |
+| Method | Endpoint | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/health` | API liveness check |
-| `GET` | `/api/services` | List services with `openIncidentCount` |
-| `POST` | `/api/services` | Register a new service |
-| `PATCH` | `/api/services/:id/status` | Update a service's status |
-| `DELETE` | `/api/services/:id` | Delete service and cascade-delete its incidents |
-| `GET` | `/api/incidents` | List incidents (supports `?status=` and `?severity=`) |
-| `GET` | `/api/incidents/stats` | Aggregated KPI summary and MTTR |
-| `POST` | `/api/incidents` | Report an incident (`P1` escalates service to `Down`) |
-| `PATCH` | `/api/incidents/:id` | Triage or resolve an incident (auto-recovers service) |
+| `GET` | `/api/health` | Service liveness probe |
+| `GET` | `/api/services` | List all services enriched with `openIncidentCount` |
+| `POST` | `/api/services` | Create a monitored service |
+| `PATCH` | `/api/services/:id/status` | Update a service's operational status |
+| `DELETE` | `/api/services/:id` | Delete a service and cascade-delete linked incidents |
+| `GET` | `/api/incidents` | List populated incidents (filterable via `?status=` and `?severity=`) |
+| `GET` | `/api/incidents/stats` | Aggregated service health counts and MTTR (`avgResolutionMinutes`) |
+| `POST` | `/api/incidents` | Report an incident (`P1` auto-escalates linked service to `Down`) |
+| `PATCH` | `/api/incidents/:id` | Update incident status/note (resolving restores service when safe) |
 
 ---
 
-## Screenshots
+## 7. Screenshots or Short Demonstration
 
-### Populated Command Dashboard (Midnight-Navy Dark Mode)
-![ServicePulse Populated Dashboard](./docs/dashboard.png)
+### Command Dashboard — Midnight-Navy Dark Mode
+![ServicePulse Dark Mode Dashboard](./docs/dashboard.png)
 
-### Populated Command Dashboard (Porcelain Light Mode)
+### Command Dashboard — Porcelain Light Mode
 ![ServicePulse Light Mode Dashboard](./docs/dashboard-light.png)
 
-### Incident Reporting Workflow (P1 Auto-Escalation Modal)
-![ServicePulse Report Incident Modal](./docs/incident-modal.png)
+### P1 Incident Reporting Modal (Auto-Escalation Flow)
+![ServicePulse Report New Incident Modal](./docs/incident-modal.png)
 
 ---
 
-## AI Development Experience with Code0
+## 8. AI Development Experience (Using Code0)
 
-Building and hardening ServicePulse with **Code0** accelerated the full MERN lifecycle from initial schema architecture through live browser QA. Rather than treating AI assistance as boilerplate generation, Code0 was used iteratively across backend design, validation hardening, automated integration testing, and live UI verification—catching subtle edge cases (such as modal state resets hiding backend validation errors and macOS port `5000` collisions) before finalizing the repository.
+The **Code0 / CodeZero VS Code Extension (`frigga.code0`)** was used throughout development in **plan-and-approve mode** as an engineering pair programmer rather than an unreviewed code generator. Working through structured plans before applying file edits made it straightforward to inspect multi-file impacts across Mongoose models, Express route validators, centralized error middleware, React state synchronization, and integration tests.
+
+Every Code0 proposal was reviewed against concrete failure modes—such as preventing premature service recovery when multiple incidents overlap, guaranteeing consistent JSON error payloads for Mongoose `CastError` and duplicate-key (`11000`) errors, preserving form/error state in React modals on failed submissions, and testing the full lifecycle against real MongoDB endpoints via `node --test server/tests/api.test.js` and live browser checks.
 
 ---
 
-## 4 Specific Tasks Completed with Code0
+## 9. Specific Tasks Completed Using Code0
 
-1. **Compound MongoDB Indexing & Safe Service Recovery (`server/models/Incident.js`, `server/controllers/incidentController.js`)**:
-   Designed compound indexes (`{ status: 1, severity: 1, createdAt: -1 }`, `{ status: 1, severity: 1 }`, and `{ serviceId: 1, status: 1 }`) for fast filtered queries and aggregations, and implemented safe recovery logic in `updateIncident` that checks `remainingOpenCount` before restoring a service to `Operational`.
-2. **Express Validation & Centralized Error Pipeline (`server/middleware/validateRequest.js`, `server/middleware/errorHandler.js`, `server/routes/`)**:
-   Added `express-validator` chains for service creation/updates and incident reporting/filtering, feeding structured field errors into `AppError` and handling Mongoose `ValidationError`, `CastError`, and `11000` duplicate-key errors uniformly.
-3. **Node Built-in API Integration Suite (`server/tests/api.test.js`)**:
-   Created an end-to-end `node:test` integration test covering service creation, `P1` incident reporting, automatic `Down` escalation, incident resolution, automatic `Operational` recovery, and cascade deletion—with zero-config `mongodb-memory-server` fallback.
-4. **Live Browser End-to-End QA, Glassmorphism UI & Modal State Fix (`client/src/components/`, `client/src/utils/slidePill.js`, `client/src/api/axios.js`)**:
-   Verified the running dashboard end to end in a real browser, fixed a React `useEffect` dependency bug (`submitting` / `services` / `onClose` in the reset effect) that wiped form inputs and server validation banners after failed submissions, added `VITE_API_URL` fallback support in `axios.js`, built dual Dark (midnight-navy) & Light (porcelain) glassmorphism themes with animated ambient orbs and GSAP `clip-path` `slidePill` navigation transitions, and captured verified README screenshots.
+### Task 1: Compound Incident Indexing & Safe Service Recovery Logic
+- **Files:** [`server/models/Incident.js`](server/models/Incident.js), [`server/controllers/incidentController.js`](server/controllers/incidentController.js)
+- **How Code0 helped:** Reviewed query patterns across `getIncidents`, `getServices`, and `updateIncident`, adding the `{ status: 1, severity: 1 }` compound index alongside `{ status: 1, severity: 1, createdAt: -1 }` and `{ serviceId: 1, status: 1 }` in `Incident.js`, and refining `updateIncident` to count remaining `{ status: { $in: ['Open', 'Investigating'] } }` documents before restoring a service to `Operational`.
+- **Independent verification:** Verified `git show fd3df11`, inspected `IncidentSchema.index(...)` definitions and `remainingOpenCount` query logic in `incidentController.js`, and tested multi-incident and single-incident resolution transitions.
+- **Outcome:** Filtered incident queries and KPI aggregations use compound indexes, and resolving one incident never prematurely marks a service `Operational` while another `Open` or `Investigating` incident remains active.
+
+### Task 2: Strict Request Validation & Mongoose Error Formatting
+- **Files:** [`server/middleware/validateRequest.js`](server/middleware/validateRequest.js), [`server/middleware/errorHandler.js`](server/middleware/errorHandler.js), [`server/routes/serviceRoutes.js`](server/routes/serviceRoutes.js), [`server/routes/incidentRoutes.js`](server/routes/incidentRoutes.js)
+- **How Code0 helped:** Designed `express-validator` validation chains for service creation/status updates and incident filtering/creation/triage, wired `validateRequest` to forward formatted field errors to `AppError`, and handled Mongoose `ValidationError`, invalid `ObjectId` `CastError`, and duplicate-key `11000` errors (with `err.keyPattern || err.keyValue` fallback) in `errorHandler.js`.
+- **Independent verification:** Tested invalid payloads and duplicate service names via `server/requests.http` and live UI submissions (`POST /api/services` returning HTTP `400` with `{ success: false, message: "A record with this name already exists", errors: [{ field: "name", ... }] }`).
+- **Outcome:** All malformed requests, invalid Mongo IDs, and duplicate service names fail fast with structured HTTP `400` JSON responses rendered cleanly in the UI.
+
+### Task 3: Live KPI & Service Badge Synchronization with Error Banner Handling
+- **Files:** [`client/src/App.jsx`](client/src/App.jsx), [`client/src/components/IncidentTable.jsx`](client/src/components/IncidentTable.jsx), [`client/src/components/AddServiceModal.jsx`](client/src/components/AddServiceModal.jsx), [`client/src/components/ReportIncidentModal.jsx`](client/src/components/ReportIncidentModal.jsx)
+- **How Code0 helped:** Structured `refreshAll` in `App.jsx` to synchronize `GET /services`, `GET /incidents/stats`, and filtered `GET /incidents` concurrently after every mutation, wired the dismissible `role="alert"` error banner (`bannerError`) using `extractApiError`, added inline triage/resolution controls in `IncidentTable.jsx`, and fixed modal `useEffect` reset dependencies so failed validation errors stay visible.
+- **Independent verification:** Exercised the full workflow in a live browser (`Add Service` → duplicate `400` error check → `P1` escalation → `Resolved` recovery → `IncidentTable` status/severity filtering) with `0` console errors and `0` unexpected failed requests.
+- **Outcome:** Service status badges, navbar posture indicators, and KPI cards update live without page reloads, and API errors surface reliably in both modal dialogs and the dismissible dashboard banner.
+
+### Task 4: End-to-End Backend Integration Tests with `node:test`
+- **Files:** [`server/tests/api.test.js`](server/tests/api.test.js), [`server/package.json`](server/package.json)
+- **How Code0 helped:** Generated a zero-framework integration suite using Node's built-in `node:test` and `node:assert/strict` that boots the real Express `app` on an ephemeral port, probes local MongoDB (`servicepulse-test`) with an automatic `MongoMemoryReplSet` fallback, and exercises service creation → `P1` incident reporting → `Down` escalation → incident resolution → `Operational` recovery → cascade delete cleanup.
+- **Independent verification:** Executed `node --test server/tests/api.test.js` directly against MongoDB after final edits, observing all **5/5** test cases pass (`0` failed, `0` skipped) and verifying test documents are cleaned up in `after()`.
+- **Outcome:** Reproducible, single-command backend verification (`npm --prefix server test`) with zero external test runner dependencies.
 
 ---
 
 ## Known Limitations
 
-- **No Authentication or Multi-Tenancy**: All endpoints and dashboard controls are currently unauthenticated and assume a single trusted engineering workspace.
-- **No Automated Health-Check Polling**: Service statuses reflect manual updates and incident lifecycle transitions rather than scheduled HTTP probes against registered service URLs.
-- **Unconditional Recovery on Zero Open Incidents**: Resolving the last open/investigating incident on a service sets its status to `Operational`, even if the service was manually marked `Degraded` before the incident occurred.
-- **Unpaginated Lists**: `GET /api/services` and `GET /api/incidents` return full collections; large deployments would need pagination or server-side windowing.
-- **macOS AirPlay Receiver Port Conflict**: macOS Control Center binds `:5000` by default, requiring `PORT=5001` (or disabling AirPlay Receiver) for local development.
+- **Manual & Incident-Driven Statuses (No Cron Pingers):** Service statuses (`Operational`, `Degraded`, `Down`) update via user actions and incident lifecycle events rather than automated background HTTP health-check polling cron jobs.
+- **Single-Tenant Scope (No Authentication / RBAC):** All endpoints and UI controls operate in a single trusted workspace without user login, session tokens, or role-based access control.
+- **Unpaginated Collections:** `GET /api/services` and `GET /api/incidents` return full result sets sorted newest-first, which is ideal for small-to-medium teams but would require cursor or page-based pagination for large multi-year incident histories.
+- **Unconditional Recovery on Zero Remaining Active Incidents:** Resolving the final `Open` or `Investigating` incident on a service automatically restores its status to `Operational`, even if the service had been manually set to `Degraded` prior to that incident.
