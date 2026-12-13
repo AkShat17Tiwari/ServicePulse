@@ -1,0 +1,99 @@
+@baseUrl = http://localhost:5000/api
+@serviceId = REPLACE_WITH_SERVICE_ID
+@incidentId = REPLACE_WITH_INCIDENT_ID
+
+### Health check
+GET {{baseUrl}}/health
+
+### 1. List all services
+GET {{baseUrl}}/services
+
+### 2. Create a new service (valid)
+POST {{baseUrl}}/services
+Content-Type: application/json
+
+{
+  "name": "Auth Gateway",
+  "url": "https://auth.servicepulse.internal/health",
+  "owner": "Platform Security",
+  "status": "Operational"
+}
+
+### 3. Create a service (invalid payload - expects 400 validation error)
+POST {{baseUrl}}/services
+Content-Type: application/json
+
+{
+  "name": "",
+  "url": "not-a-valid-url",
+  "owner": "A",
+  "status": "UnknownStatus"
+}
+
+### 4. Update service status
+PATCH {{baseUrl}}/services/{{serviceId}}/status
+Content-Type: application/json
+
+{
+  "status": "Degraded"
+}
+
+### 5. Update service status (invalid status - expects 400)
+PATCH {{baseUrl}}/services/{{serviceId}}/status
+Content-Type: application/json
+
+{
+  "status": "Offline"
+}
+
+### 6. List all incidents
+GET {{baseUrl}}/incidents
+
+### 7. Filter incidents by status & severity
+GET {{baseUrl}}/incidents?status=Open&severity=P1
+
+### 8. Get incident and service stats
+GET {{baseUrl}}/incidents/stats
+
+### 9. Report a P1 incident (auto-sets linked service to Down)
+POST {{baseUrl}}/incidents
+Content-Type: application/json
+
+{
+  "title": "JWT signing endpoint returning 503",
+  "description": "Elevated 503 error rate across us-east-1 ingress pods following cert rotation.",
+  "serviceId": "{{serviceId}}",
+  "severity": "P1"
+}
+
+### 10. Report an incident (invalid payload - expects 400)
+POST {{baseUrl}}/incidents
+Content-Type: application/json
+
+{
+  "title": "Hi",
+  "description": "bad",
+  "serviceId": "invalid-object-id",
+  "severity": "P9"
+}
+
+### 11. Update incident to Investigating
+PATCH {{baseUrl}}/incidents/{{incidentId}}
+Content-Type: application/json
+
+{
+  "status": "Investigating",
+  "resolutionNote": "Rolled back ingress config; monitoring error rate."
+}
+
+### 12. Resolve incident (sets resolvedAt and restores service to Operational if no other open incidents)
+PATCH {{baseUrl}}/incidents/{{incidentId}}
+Content-Type: application/json
+
+{
+  "status": "Resolved",
+  "resolutionNote": "Restored previous signing key version and verified 100% 200 OK."
+}
+
+### 13. Delete a service (cascade deletes linked incidents)
+DELETE {{baseUrl}}/services/{{serviceId}}
